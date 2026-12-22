@@ -436,3 +436,44 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
   white-space: nowrap;
 }
 @keyframes switch-spin { to { transform: rotate(360deg); } }
+
+
+/* ===== v3.12.0 统一账号卡片（设置页：网易云 / QQ音乐 / 酷狗 / 波点）===== */
+.acct-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.acct-card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  padding: 12px 14px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.acct-card:hover { border-color: rgba(255, 255, 255, 0.18); }
+.acct-card.is-logged { border-left: 3px solid var(--acct-accent, #7c8cff); }
+.acct-main { display: flex; align-items: center; gap: 12px; }
+.acct-logo { width: 34px; height: 34px; border-radius: 9px; object-fit: contain; flex: 0 0 auto; background: rgba(255, 255, 255, 0.08); }
+.acct-logo-text { display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 17px; }
+.acct-info { flex: 1; min-width: 0; }
+.acct-name-row { display: flex; align-items: center; gap: 8px; }
+.acct-name { font-size: 14px; font-weight: 600; color: #f2f4ff; }
+.acct-pill { font-size: 11px; padding: 1px 8px; border-radius: 20px; line-height: 18px; }
+.acct-pill.on { background: rgba(80, 220, 140, 0.16); color: #7ef0b0; }
+.acct-pill.off { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.5); }
+.acct-desc { margin-top: 4px; font-size: 12px; color: rgba(255, 255, 255, 0.55); display: flex; align-items: center; gap: 6px; min-height: 18px; }
+.acct-avatar { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; }
+.acct-nick { color: rgba(255, 255, 255, 0.88); font-size: 13px; }
+.acct-actions { flex: 0 0 auto; }
+.acct-btn { padding: 7px 14px !important; font-size: 12px !important; border-radius: 8px; cursor: pointer; }
+.acct-btn-in { margin-top: 0 !important; }
+.acct-btn-out { background: rgba(255, 255, 255, 0.1) !important; color: #fff !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; }
+.acct-qr { margin-top: 12px; }
+.acct-qr-box { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.22); }
+.acct-qr-img { width: 180px; height: 180px; border-radius: 8px; background: #fff; padding: 6px; object-fit: contain; }
+.acct-qr-placeholder { width: 180px; height: 180px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.6); font-size: 12px; box-sizing: border-box; }
+.acct-qr-status { font-size: 12px; color: rgba(255, 255, 255, 0.8); }
+.acct-qr-btns { display: flex; gap: 8px; margin-top: 2px; }
+.acct-qr-btns button { padding: 5px 10px; font-size: 12px; }
+.acct-notice { margin-top: 10px; padding: 8px 12px; border-radius: 8px; font-size: 12px; line-height: 1.5; }
+.acct-notice.ok { background: rgba(80, 220, 140, 0.14); color: #8ff0bd; }
+.acct-notice.warn { background: rgba(255, 180, 80, 0.14); color: #ffcf8a; }
+.acct-notice.info { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.75); }
+.login-logo-text { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 4px; color: #fff; font-size: 11px; font-weight: 700; flex: 0 0 auto; }

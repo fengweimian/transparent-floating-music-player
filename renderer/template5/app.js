@@ -302,9 +302,10 @@
         const resume = () => {
           initSpectrum();
           if (song.type === "online" && !song.url && song.id && song.server) {
-            XFApi.urlInfo(song.id, song.server, song.name, song.artist).then((r) => {
+            XFApi.urlInfo(song.id, song.server, song.name, song.artist, song.freeSign || "").then((r) => {
               if (r.url) {
                 song.url = r.url;
+                song.preview = r.preview || null;
                 if (curSong() === song) { startPlay(song); applyRestoreSeek(); }
               }
             }).catch(() => {});
@@ -430,7 +431,7 @@
   }
   // ⚠️ v3.10.3：取址失败 → 停住、清空 url（下次点播放会重新走完整取址）、常驻显示原因
   function failPlay(song, message) {
-    if (song) song.url = "";
+    if (song) { song.url = ""; song._urlRetried = false; }
     stopAudioQuietly();
     showFeedback(message || "这首歌拿不到音频地址，点播放可重试", true, 10000);
     forwardDl({ type: "playstate", playing: false });
@@ -470,10 +471,13 @@
     if (needFetch) {
       stopAudioQuietly();
       showFeedback("正在获取音频地址…", true);
-      XFApi.urlInfo(song.id, song.server, song.name, song.artist).then((r) => {
+      XFApi.urlInfo(song.id, song.server, song.name, song.artist, song.freeSign || "").then((r) => {
         if (curSong() !== song) return;   // 已切走：丢弃过期结果，别覆盖当前歌
         if (r.url) {
           song.url = r.url;
+          // v3.13.0：记录试听区间（波点 VIP 30s）并在起播时提示
+          song.preview = r.preview || null;
+          if (r.preview) XFToast.show({ title: "试听片段", message: "《" + (song.name || "当前歌曲") + "》仅可试听 30 秒，登录波点账号后可完整播放", type: "info" });
           hideFeedback();
           startPlay(song);
         } else {
@@ -569,9 +573,26 @@
     // ⚠️ v3.11.0：确认这个 error 来自「当前歌的地址」——
     //   切换 src 后旧资源若延迟上报 error，curSong() 已是新歌，会把好歌误判成失效并停掉
     if (!song.url) return;
-    if (src !== song.url && src !== encodeURI(song.url)) return;
-    if (_errSong === song) return;            // 同一首只处理一次，防死循环
+    if (!song.url || (src !== song.url && src !== encodeURI(song.url))) return;
+    // v3.13.0：直链过期先自动重新取址一次（对齐经典模板），拿到新地址继续播；仍失败才停
+    if (_errSong === song) { failPlay(song, "音频地址已失效（直链有时效），点播放重新获取"); return; }
     _errSong = song;
+    if (song.id && song.server && !song._urlRetried) {
+      song._urlRetried = true;
+      showFeedback("音频地址可能已失效，正在重新获取…", true);
+      XFApi.urlInfo(song.id, song.server, song.name, song.artist, song.freeSign || "").then((r) => {
+        if (curSong() !== song) return;
+        if (r && r.url) {
+          song.url = r.url;
+          song.preview = r.preview || null;
+          hideFeedback();
+          startPlay(song);
+        } else {
+          failPlay(song, (r && r.message) || "音频地址已失效（直链有时效），点播放重新获取");
+        }
+      }).catch(() => { if (curSong() === song) failPlay(song, "音频地址已失效（直链有时效），点播放重新获取"); });
+      return;
+    }
     failPlay(song, "音频地址已失效（直链有时效），点播放重新获取");
   });
 
@@ -618,6 +639,15 @@
   // 进度 + 时间
   let lastDlTime = 0;
   audio.addEventListener("timeupdate", () => {
+    // v3.13.0：试听片段到点自动停（进度钉在 endTime 并提示）
+    const _pv = curSong() && curSong().preview;
+    if (_pv && _pv.endTime && audio.currentTime >= _pv.endTime) {
+      try { audio.pause(); audio.currentTime = _pv.endTime; } catch (e) {}
+      if (typeof playing !== "undefined") playing = false;
+      if (typeof updatePlayIcon === "function") updatePlayIcon();
+      XFToast.show({ title: "试听结束", message: "登录波点账号可播放完整版", type: "info" });
+      return;
+    }
     const t = audio.currentTime, d = audio.duration || 0;
     const pct = d ? (t / d) * 100 : 0;
     progressFill.style.width = pct + "%";
@@ -1032,11 +1062,12 @@
     // 浏览器预览：登录不可用，直接隐藏（window-controls 本身也会隐藏，双保险）
     if (!XFAccount.isElectron) { loginEntry.style.display = "none"; return; }
     try {
-      const [ns, qs, ks] = await Promise.all([XFAccount.neteaseStatus(), XFAccount.qqStatus(), XFAccount.kugouStatus()]);
+      const [ns, qs, ks, bs] = await Promise.all([XFAccount.neteaseStatus(), XFAccount.qqStatus(), XFAccount.kugouStatus(), XFAccount.bodianStatus ? XFAccount.bodianStatus() : Promise.resolve({ loggedIn: false })]);
       const neLogged = !!(ns && ns.loggedIn);
       const qqLogged = !!(qs && qs.loggedIn);
       const kgLogged = !!(ks && ks.loggedIn);
-      if (neLogged || qqLogged || kgLogged) {
+      const boLogged = !!(bs && bs.loggedIn);
+      if (neLogged || qqLogged || kgLogged || boLogged) {
         btnLoginEntry.style.display = "none";
         loginSummary.style.display = "flex";
         loginAvatars.innerHTML = "";
@@ -1050,17 +1081,19 @@
           } else {
             const ph = document.createElement("div");
             ph.className = "login-avatar-placeholder";
-            ph.textContent = ch === "netease" ? "云" : (ch === "qq" ? "Q" : "狗");
+            ph.textContent = ch === "netease" ? "云" : (ch === "qq" ? "Q" : (ch === "bodian" ? "波" : "狗"));
             loginAvatars.appendChild(ph);
           }
         };
         if (neLogged) addAvatar(ns.profile && ns.profile.avatarUrl, "netease");
         if (qqLogged) addAvatar(qs.user && qs.user.avatar, "qq");
         if (kgLogged) addAvatar(ks.user && ks.user.avatar, "kugou");
+        if (boLogged) addAvatar(bs.user && bs.user.avatar, "bodian");
         const names = [];
         if (neLogged) names.push((ns.profile && ns.profile.nickname) || "网易云");
         if (qqLogged) names.push((qs.user && qs.user.nick) || "QQ");
         if (kgLogged) names.push((ks.user && ks.user.nick) || "酷狗");
+        if (boLogged) names.push((bs.user && bs.user.nick) || "波点");
         loginSummaryText.textContent = names.join(" · ") || "已登录";
       } else {
         loginSummary.style.display = "none";
@@ -1081,6 +1114,7 @@
     document.querySelectorAll(".panel.open").forEach((p) => p.classList.remove("open"));
     stopKgQrPoll();   // 关闭面板时停止酷狗二维码轮询
     stopQqQrPoll();   // 关闭面板时停止 QQ 二维码轮询
+    stopBodianQrPoll();   // v3.13.0：关闭面板时停止波点二维码轮询
     // 关闭面板时若网易云未登录 → 关闭隐藏登录窗口（避免后台残留）
     if (window.electronAPI.login && window.electronAPI.login.closeWindow) {
       window.electronAPI.login.closeWindow();
@@ -1239,6 +1273,19 @@
       }
       accountStatus.textContent = st.user ? st.user.nick : "已登录";
       await renderQqAccount(st.user);
+      if (seq !== _accountRenderSeq) return;
+    } else if (accountTab === "bodian") {
+      // 波点（v3.13.0）：扫码登录 / 我的歌单
+      const st = XFAccount.bodianStatus ? await XFAccount.bodianStatus() : { loggedIn: false };
+      if (seq !== _accountRenderSeq) return;
+      if (!st.loggedIn) {
+        accountStatus.textContent = "未登录";
+        accountContent.innerHTML = "";
+        renderBodianLogin();
+        return;
+      }
+      accountStatus.textContent = st.user ? st.user.nick : "已登录";
+      await renderBodianAccount(st.user);
       if (seq !== _accountRenderSeq) return;
     } else {
       // 酷狗：二维码扫码登录（无风控，二维码 base64 直接显示）
@@ -1434,6 +1481,118 @@
       }
     };
     startKgQr();
+  }
+
+  // ---- 波点（v3.13.0）：扫码登录（qrKey → qrCheck：1 等待 / 2 已扫待确认 / 4 成功 / 0 过期）----
+  let bodianQrTimer = null;
+  function stopBodianQrPoll() { if (bodianQrTimer) { clearInterval(bodianQrTimer); bodianQrTimer = null; } }
+  async function renderBodianLogin() {
+    stopBodianQrPoll();
+    const wrap = document.createElement("div");
+    wrap.className = "kg-qr-wrap";
+    wrap.innerHTML =
+      '<div class="kg-qr-img" id="bd-qr-img"><div class="empty-tip" style="padding:60px 0">二维码加载中...</div></div>' +
+      '<div class="kg-qr-status" id="bd-qr-status">正在生成二维码...</div>' +
+      '<button class="kg-qr-refresh" id="bd-qr-refresh">刷新二维码</button>';
+    accountContent.appendChild(wrap);
+    const imgBox = wrap.querySelector("#bd-qr-img");
+    const statusEl = wrap.querySelector("#bd-qr-status");
+    const refreshBtn = wrap.querySelector("#bd-qr-refresh");
+    refreshBtn.addEventListener("click", () => { stopBodianQrPoll(); statusEl.textContent = "正在生成二维码..."; startBdQr(); });
+    const startBdQr = async () => {
+      try {
+        const r = await window.electronAPI.bodian.qrKey();
+        if (!r || !r.success) {
+          imgBox.innerHTML = '<div class="empty-tip" style="padding:60px 0">二维码获取失败</div>';
+          statusEl.textContent = (r && r.message) || "获取失败";
+          return;
+        }
+        const qrCode = r.qrCode;
+        imgBox.innerHTML = '<img src="' + r.qrDataUrl + '" alt="波点音乐登录二维码">';
+        statusEl.textContent = "请使用波点音乐 App 扫码登录";
+        stopBodianQrPoll();
+        bodianQrTimer = setInterval(async () => {
+          if (!document.body.contains(wrap)) { stopBodianQrPoll(); return; }
+          try {
+            const c = await window.electronAPI.bodian.qrCheck(qrCode);
+            if (c.status === 4) {
+              stopBodianQrPoll();
+              statusEl.textContent = "登录成功！";
+              XFToast.show({ title: "✓ 登录成功", message: "波点音乐", type: "success" });
+              updateLoginEntry();
+              renderAccount();
+              return;
+            }
+            if (c.status === 3) { statusEl.textContent = "已确认，正在登录..."; return; }
+            if (c.status === 2) { statusEl.textContent = "已扫码，请在手机上确认登录"; return; }
+            if (c.status === 1) { statusEl.textContent = "等待扫码..."; return; }
+            if (c.status === 0) {
+              stopBodianQrPoll();
+              const msg = c.message || "";
+              if (/过期|expired/i.test(msg)) { statusEl.textContent = "二维码已过期，正在刷新..."; startBdQr(); }
+              else { statusEl.textContent = msg || "登录失败，请刷新重试"; }
+              return;
+            }
+            statusEl.textContent = c.message || "等待扫码...";
+          } catch (e) { /* 单次轮询失败忽略 */ }
+        }, 2000);
+      } catch (e) {
+        imgBox.innerHTML = '<div class="empty-tip" style="padding:60px 0">二维码获取失败</div>';
+        statusEl.textContent = e.message || "网络错误";
+      }
+    };
+    startBdQr();
+  }
+
+  // ---- 波点：登录后（用户信息 + 我的歌单）----
+  async function renderBodianAccount(user) {
+    const wrap = document.createElement("div");
+    wrap.innerHTML = userLineHtml(user.nick || "波点用户", user.avatar || "");
+    const logoutBtn = document.createElement("button");
+    logoutBtn.className = "acct-logout-btn";
+    logoutBtn.textContent = "退出登录";
+    logoutBtn.addEventListener("click", async () => {
+      if (!window.confirm("确定要退出波点登录吗？")) return;
+      try { await window.electronAPI.bodian.logout(); } catch (e) {}
+      showFeedback("已退出波点");
+      stopBodianQrPoll();
+      updateLoginEntry();
+      renderAccount();
+    });
+    wrap.appendChild(logoutBtn);
+
+    const pls = (XFAccount.bodianPlaylists ? await XFAccount.bodianPlaylists() : []) || [];
+    if (pls.length) {
+      const sec = document.createElement("div");
+      sec.innerHTML = '<div class="acct-section-title">我的歌单（' + pls.length + '）</div>' +
+        '<div class="acct-pl-grid">' + pls.map((p) => acctPlCardHtml(Object.assign({ server: "bodian" }, p))).join("") + '</div>';
+      sec.querySelectorAll(".acct-pl-card").forEach((card) => {
+        card.addEventListener("click", () => playBodianPlaylist(card.dataset.plid));
+      });
+      wrap.appendChild(sec);
+    }
+    if (!wrap.querySelector(".acct-pl-grid")) wrap.innerHTML += '<div class="empty-tip">暂无可用数据</div>';
+    accountContent.innerHTML = "";
+    accountContent.appendChild(wrap);
+  }
+
+  // 播放波点歌单：歌单歌曲需按歌单再拉一次（红心/自建/收藏对应各自 sourceType）
+  async function playBodianPlaylist(id) {
+    try {
+      const pls = (XFAccount.bodianPlaylists ? await XFAccount.bodianPlaylists() : []) || [];
+      const pl = pls.find((p) => String(p.id) === String(id));
+      if (!pl) { showFeedback("歌单不存在"); return; }
+      showFeedback("正在加载波点歌单...");
+      const songs = await XFAccount.bodianPlaylistSongs(pl.id, pl.sourceType || 5);
+      if (!songs || !songs.length) { showFeedback("歌单为空或加载失败"); return; }
+      queue.push(...songs.map((s) => buildOnlineSong(s)));
+      renderQueue();
+      playAt(queue.length - songs.length);
+      closeAllPanels();
+      showFeedback("已载入歌单播放");
+    } catch (e) {
+      showFeedback("歌单加载失败：" + (e.message || ""));
+    }
   }
 
   // ---- 酷狗：登录后（用户信息 + 我的歌单 + 每日推荐）----
@@ -2139,6 +2298,8 @@
         ? s.singer.map((x) => (x && x.name) || x || "").filter(Boolean).join(" / ")
         : (s.singer || "")),
       url: s.url || "",
+      // v3.13.0：freeSign 随歌曲进入队列（波点取址依赖）
+      freeSign: s.freeSign || "",
       cover: s.pic || "",
       lrcUrl: s.lrcUrl || s.lrc || "",
       lrc: null,  // 需要时单独拉取
@@ -2157,7 +2318,7 @@
     try {
       let text = "";
       if (XFStore.isElectron && song.id && song.server) {
-        const r = await XFApi.lyric(song.id, song.server);
+        const r = await XFApi.lyric(song.id, song.server, song.name, song.artist);
         if (r && r.lyric) {
           text = r.lyric;
           song.tlyric = r.tlyric || "";
@@ -2882,6 +3043,9 @@
       if (accountPanel.classList.contains("open")) renderAccount();
       if (data && data.loggedIn) {
         XFToast.show({ title: "✓ 登录成功", message: "欢迎 " + (data.nickname || "网易云用户"), type: "success" });
+      } else if (data && data.expired) {
+        // v3.12.0：登录过期 → 主进程已自动退出登录，这里只提示用户重新登录
+        XFToast.show({ title: "登录已过期", message: "已自动退出登录，请重新登录", type: "info" });
       } else if (data && data.loggedIn === false) {
         showFeedback("已退出登录");
       }
@@ -2892,6 +3056,17 @@
     if (window.electronAPI.login && window.electronAPI.login.onLoginChanged) {
       window.electronAPI.login.onLoginChanged(onLoginChanged);
     }
+    // 波点登录变化（v3.12.0）：刷新徽标 + 过期提示
+    if (window.electronAPI.bodian && window.electronAPI.bodian.onLoginChanged) {
+      window.electronAPI.bodian.onLoginChanged((data) => {
+        updateLoginEntry();
+        if (data && data.loggedIn) {
+          XFToast.show({ title: "✓ 登录成功", message: "欢迎 " + (data.nickname || "波点用户"), type: "success" });
+        } else if (data && data.expired) {
+          XFToast.show({ title: "波点登录已过期", message: "已自动退出登录，请重新登录", type: "info" });
+        }
+      });
+    }
     // 酷狗登录变化：只刷新 UI（不影响网易云听歌打卡状态）
     if (window.electronAPI.kugou && window.electronAPI.kugou.onLoginChanged) {
       window.electronAPI.kugou.onLoginChanged((data) => {
@@ -2899,6 +3074,8 @@
         if (accountPanel.classList.contains("open")) renderAccount();
         if (data && data.loggedIn) {
           XFToast.show({ title: "✓ 登录成功", message: "欢迎 " + (data.nickname || "酷狗用户"), type: "success" });
+        } else if (data && data.expired) {
+          XFToast.show({ title: "酷狗登录已过期", message: "已自动退出登录，请重新登录", type: "info" });
         } else if (data && data.loggedIn === false) {
           showFeedback("已退出酷狗");
         }
@@ -2912,13 +3089,8 @@
   if (XFStore.isElectron && window.electronAPI.app && window.electronAPI.app.startupCheck) {
     setTimeout(async () => {
       try {
-        const r = await window.electronAPI.app.startupCheck();
-        const expired = [];
-        if (r && r.netease && r.netease.saved && !r.netease.valid) expired.push("网易云");
-        if (r && r.qq && r.qq.saved && !r.qq.valid) expired.push("QQ音乐");
-        if (expired.length) {
-          XFToast.show({ title: "登录状态", message: expired.join("、") + " 登录已过期，点击这里打开「我的音乐」重新登录", type: "info", onClick: function () { var b = document.getElementById("menu-account"); if (b) b.click(); } });
-        }
+        // v3.12.0：过期由主进程自动退出并广播 expired 事件（onLoginChanged 里 toast），这里只触发巡检
+        await window.electronAPI.app.startupCheck();
       } catch (e) { /* 忽略 */ }
     }, 3000);
   }
@@ -2981,4 +3153,11 @@
 
   // 暴露调试接口
   window.__player = { playAt, playSong, get queue() { return queue; }, get currentIdx() { return currentIdx; }, get curSong() { return curSong(); }, get volume() { return audio.volume; }, _restore: restorePlayerState, _save: savePlayerState, get fx() { return fx; } };
+
+  // v3.13.0：搜索框下拉（波点热搜词 / 搜索联想）
+  if (window.XFSearchSuggest) {
+    XFSearchSuggest.attach(searchInput, {
+      getServer: () => (typeof lastServer !== "undefined" ? lastServer : "netease"),
+    });
+  }
 })();

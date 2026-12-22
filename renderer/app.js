@@ -139,6 +139,15 @@
   const menuKugouloginPlaylists = $("#menu-kugoulogin-playlists");
   const menuKugouloginDaily = $("#menu-kugoulogin-daily");
   const menuKugouloginLogout = $("#menu-kugoulogin-logout");
+  // 波点渠道（v3.12.0）
+  const loginBodianState = $("#login-bodian-state");
+  const loginBodianLogin = $("#login-bodian-login");
+  const loginBodianInfo = $("#login-bodian-info");
+  const bodianloginAvatar = $("#bodianlogin-avatar");
+  const bodianloginNickname = $("#bodianlogin-nickname");
+  const loginBodianActions = $("#login-bodian-actions");
+  const menuBodianloginPlaylists = $("#menu-bodianlogin-playlists");
+  const menuBodianloginLogout = $("#menu-bodianlogin-logout");
   const menuOpenSettings = $("#menu-open-settings");
   const neteaseDailyStatus = $("#netease-daily-status");
   const neteaseDailyList = $("#netease-daily-list");
@@ -162,6 +171,10 @@
   let kugouLoggedIn = false;
   let kugouNickname = "";
   let kugouAvatarUrl = "";
+  // 波点登录状态缓存（v3.12.0）
+  let bodianLoggedIn = false;
+  let bodianNickname = "";
+  let bodianAvatarUrl = "";
 
   // ========== Init ==========
 
@@ -208,6 +221,8 @@
       scrobbleLoggedIn = !!(data && data.loggedIn);
       if (data && data.loggedIn) {
         showToast("✓ 登录成功", `欢迎 ${data.nickname || "网易云用户"}`, "info");
+      } else if (data && data.expired) {
+        showToast("网易云登录已过期", "已自动退出登录，请重新登录", "info");
       }
       updateLoginEntry(data || { loggedIn: false });
       const track = player.currentTrack;
@@ -250,19 +265,10 @@
     // v3.5.2 自动续播：切换模板（reload）后若保存时在播放 → 恢复当前歌并继续
     player.resumeIfNeeded();
 
-    // 启动自检：检测已保存的网易云/QQ 登录态是否过期（延迟 3s，不阻塞启动）
-    // ⚠️ 只在「本地保存了登录态但已失效」时提示，未登录/网络错误静默跳过
+    // 启动自检（v3.12.0）：主进程巡检四平台登录态，过期会「自动退出登录」并广播 expired 事件，
+    // 各渠道 onLoginChanged 处理器负责 toast 提示；这里只触发一次巡检，不再重复提示
     setTimeout(async () => {
-      try {
-        const r = await window.electronAPI.app.startupCheck();
-        if (!r) return;
-        const expired = [];
-        if (r.netease && r.netease.saved && !r.netease.valid) expired.push("网易云");
-        if (r.qq && r.qq.saved && !r.qq.valid) expired.push("QQ音乐");
-        if (expired.length > 0) {
-          showToast("登录状态", `${expired.join("、")} 登录已过期，点击打开设置重新登录`, "info", "settings");
-        }
-      } catch (e) { /* 自检失败静默 */ }
+      try { await window.electronAPI.app.startupCheck(); } catch (e) { /* 自检失败静默 */ }
     }, 3000);
   }
 
@@ -637,12 +643,12 @@
   function downloadSong(idx) {
     if (idx < 0 || idx >= searchResults.length) return;
     const song = searchResults[idx];
-    downloadTrack(song.id, song.server || "netease", song.name, song.artist, song.pic || song.cover || "");
+    downloadTrack(song.id, song.server || "netease", song.name, song.artist, song.pic || song.cover || "", song.freeSign || "");
   }
 
-  async function downloadTrack(id, server, name, artist, pic) {
+  async function downloadTrack(id, server, name, artist, pic, freeSign) {
     searchStatus.textContent = `⬇ 开始下载: ${artist ? artist + " - " : ""}${name}`;
-    const result = await XFApi.download(id, server, name, artist, pic);
+    const result = await XFApi.download(id, server, name, artist, pic, freeSign || "");
     if (result && !result.success) {
       searchStatus.textContent = `下载失败: ${result.error}`;
       showToast("❌ 下载失败", result.error || "未知错误", "error");
@@ -1086,7 +1092,7 @@
         const idx = parseInt(btn.dataset.idx);
         const track = player.getPlaylist()[idx];
         if (track && track.type === "online") {
-          downloadTrack(track.id, track.server, track.name, track.artist);
+          downloadTrack(track.id, track.server, track.name, track.artist, track.pic || track.cover || "", track.freeSign || "");
         }
       });
     });
@@ -1171,6 +1177,11 @@
         window.electronAPI.desktopLyrics.forward({ type: "trackchange", track });
       }
 
+      // v3.12.0：试听片段（波点 VIP 30s）明确标识，避免误以为是完整歌曲
+      if (track && track.preview) {
+        showToast("试听片段", `《${track.name || "当前歌曲"}》仅可试听 30 秒，登录波点账号后可完整播放`, "info");
+      }
+
       // 队列清空/移除到空：track 为 null → 清空歌词、歌名、封面后返回
       if (!track) {
         await lyrics.clear();
@@ -1244,6 +1255,10 @@
       searchStatus.textContent = message || "播放出错";
       showToast("❌ 播放出错", message || "未知错误", "error");
     });
+    // v3.12.0：试听片段播到 endTime 自动停
+    player.on("previewend", () => {
+      showToast("试听结束", "登录波点账号可播放完整版", "info");
+    });
   }
 
   function showCover() {
@@ -1267,7 +1282,7 @@
   function setLoginMenuVisible(visible) {
     loginMenu.style.display = visible ? "block" : "none";
     if (visible) loginMenu.classList.add("show");
-    const anyLoggedIn = neteaseLoggedIn || qqLoggedIn || kugouLoggedIn;
+    const anyLoggedIn = neteaseLoggedIn || qqLoggedIn || kugouLoggedIn || bodianLoggedIn;
     btnLoginEntry.classList.toggle("active", visible && !anyLoggedIn);
     loginSummary.classList.toggle("active", visible && anyLoggedIn);
   }
@@ -1277,7 +1292,7 @@
 
   // 合并徽标：顶部按钮区根据登录态展示（未登录=登录按钮；任一登录=头像叠加+昵称）
   function rebuildLoginSummary() {
-    const anyLoggedIn = neteaseLoggedIn || qqLoggedIn || kugouLoggedIn;
+    const anyLoggedIn = neteaseLoggedIn || qqLoggedIn || kugouLoggedIn || bodianLoggedIn;
     if (anyLoggedIn) {
       btnLoginEntry.style.display = "none";
       loginSummary.style.display = "flex";
@@ -1292,17 +1307,19 @@
         } else {
           const ph = document.createElement("div");
           ph.className = "login-avatar-placeholder";
-          ph.textContent = ch === "netease" ? "云" : (ch === "qq" ? "Q" : "狗");
+          ph.textContent = ch === "netease" ? "云" : (ch === "qq" ? "Q" : (ch === "bodian" ? "波" : "狗"));
           loginAvatars.appendChild(ph);
         }
       };
       if (neteaseLoggedIn) addAvatar(neteaseAvatarUrl, "netease");
       if (qqLoggedIn) addAvatar(qqAvatarUrl, "qq");
       if (kugouLoggedIn) addAvatar(kugouAvatarUrl, "kugou");
+      if (bodianLoggedIn) addAvatar(bodianAvatarUrl, "bodian");
       const names = [];
       if (neteaseLoggedIn) names.push(neteaseNickname || "网易云");
       if (qqLoggedIn) names.push(qqNickname || "QQ");
       if (kugouLoggedIn) names.push(kugouNickname || "酷狗");
+      if (bodianLoggedIn) names.push(bodianNickname || "波点");
       loginSummaryText.textContent = names.join(" · ") || "已登录";
     } else {
       loginSummary.style.display = "none";
@@ -1315,6 +1332,7 @@
     XFAccount.neteaseStatus().then((st) => updateLoginEntry(st));
     XFAccount.qqStatus().then((st) => updateQqloginEntry(st));
     if (XFAccount.kugouStatus) XFAccount.kugouStatus().then((st) => updateKugouloginEntry(st));
+    if (XFAccount.bodianStatus) XFAccount.bodianStatus().then((st) => updateBodianloginEntry(st));
 
     // 顶部按钮/徽标点击 → 开关面板
     btnLoginEntry.addEventListener("click", (e) => {
@@ -1396,6 +1414,20 @@
       updateKugouloginEntry({ loggedIn: false });
     });
 
+    // —— 波点渠道（v3.12.0：设置页统一账号区 / 顶栏菜单均可触发扫码）——
+    loginBodianLogin.addEventListener("click", () => {
+      setLoginMenuVisible(false);
+      // 打开设置面板并自动展开波点扫码卡片
+      if (window.openSettingsPanel) window.openSettingsPanel(true, "bodian");
+    });
+    menuBodianloginPlaylists.addEventListener("click", () => { setLoginMenuVisible(false); openNeteaseTab("my"); if (typeof loadBodianMyPlaylists === "function") loadBodianMyPlaylists(); });
+    menuBodianloginLogout.addEventListener("click", async () => {
+      setLoginMenuVisible(false);
+      const confirmLogout = await window.electronAPI.dialog.confirm("确认退出波点登录？", "退出后波点会员曲目完整播放与我的歌单将不可用。");
+      if (!confirmLogout) return;
+      await window.electronAPI.bodian.logout();
+    });
+
     // 全局回调：酷狗登录状态变化（扫码窗口轮询成功后由 main.js 广播）
     if (window.electronAPI.kugou && window.electronAPI.kugou.onLoginChanged) {
       window.electronAPI.kugou.onLoginChanged((data) => {
@@ -1403,7 +1435,21 @@
           showToast("✓ 酷狗登录成功", `欢迎 ${data.nickname || "酷狗用户"}`, "info");
           updateKugouloginEntry(data);
         } else {
+          if (data && data.expired) showToast("酷狗登录已过期", "已自动退出登录，请重新登录", "info");
           updateKugouloginEntry({ loggedIn: false });
+        }
+      });
+    }
+
+    // 全局回调：波点登录状态变化（扫码成功 / 手动退出 / 过期自动退出）
+    if (window.electronAPI.bodian && window.electronAPI.bodian.onLoginChanged) {
+      window.electronAPI.bodian.onLoginChanged((data) => {
+        if (data && data.loggedIn) {
+          showToast("✓ 波点登录成功", `欢迎 ${data.nickname || "波点用户"}`, "info");
+          updateBodianloginEntry(data);
+        } else {
+          if (data && data.expired) showToast("波点登录已过期", "已自动退出登录，请重新登录", "info");
+          updateBodianloginEntry({ loggedIn: false });
         }
       });
     }
@@ -1420,6 +1466,7 @@
         showToast("✓ QQ音乐登录成功", `欢迎 ${data.nickname || "QQ音乐用户"}`, "info");
         updateQqloginEntry(data);
       } else {
+        if (data && data.expired) showToast("QQ音乐登录已过期", "已自动退出登录，请重新登录", "info");
         updateQqloginEntry({ loggedIn: false });
       }
     });
@@ -1491,6 +1538,31 @@
       kugouloginAvatar.style.display = "";
     } else {
       kugouloginAvatar.style.display = "none";
+    }
+    rebuildLoginSummary();
+  }
+
+  // 波点渠道状态（v3.12.0；兼容主进程 {loggedIn,nickname,avatarUrl} 与 XFAccount {loggedIn,user:{nick,avatar}}）
+  function updateBodianloginEntry(data) {
+    if (!data) return;
+    const nickname = data.nickname || (data.user && data.user.nick) || "";
+    const avatarUrl = data.avatarUrl || (data.user && data.user.avatar) || "";
+    bodianLoggedIn = !!data.loggedIn;
+    bodianNickname = nickname;
+    bodianAvatarUrl = avatarUrl;
+    if (loginBodianState) {
+      loginBodianState.textContent = data.loggedIn ? "已登录" : "未登录";
+      loginBodianState.classList.toggle("logged-in", !!data.loggedIn);
+      loginBodianLogin.style.display = data.loggedIn ? "none" : "";
+      loginBodianInfo.style.display = data.loggedIn ? "flex" : "none";
+      loginBodianActions.style.display = data.loggedIn ? "block" : "none";
+      bodianloginNickname.textContent = nickname || "波点用户";
+      if (avatarUrl) {
+        bodianloginAvatar.src = avatarUrl.replace(/^http:/, "https:");
+        bodianloginAvatar.style.display = "";
+      } else {
+        bodianloginAvatar.style.display = "none";
+      }
     }
     rebuildLoginSummary();
   }
@@ -1887,6 +1959,63 @@
     player.playOnlineTrack(startIdx);
   }
 
+  // ===== 波点音乐（v3.12.0）：我的歌单 =====
+  const bodianPlaylistWrap = $("#bodian-playlist-wrap");
+  async function loadBodianMyPlaylists() {
+    if (!bodianPlaylistWrap) return;
+    if (!bodianLoggedIn) {
+      bodianPlaylistWrap.innerHTML = '<div class="netease-panel-status">未登录波点（登录后可用）</div>';
+      return;
+    }
+    bodianPlaylistWrap.innerHTML = '<div class="netease-panel-status">加载中...</div>';
+    try {
+      const pls = await XFAccount.bodianPlaylists();
+      let html = "";
+      if (pls && pls.length > 0) {
+        html += `<div class="netease-pl-section-title">波点歌单（${pls.length}）</div>` +
+          `<div class="netease-pl-grid">` +
+          pls.map((p) => `
+            <div class="netease-pl-card" data-id="${escapeHtml(String(p.id))}">
+              <div class="netease-pl-card-name">${p.heart ? "♥ " : ""}${escapeHtml(p.name)}</div>
+              <div class="netease-pl-card-meta">${p.trackCount || 0} 首</div>
+              <button class="btn-load" data-plid="${escapeHtml(String(p.id))}" data-source="${p.sourceType || 5}">播放</button>
+            </div>`).join("") + `</div>`;
+      }
+      bodianPlaylistWrap.innerHTML = html || emptyStateHTML("playlist", "暂无波点歌单", "在波点音乐 App 里创建/收藏歌单后，这里会自动同步");
+      bodianPlaylistWrap.querySelectorAll(".netease-pl-card .btn-load").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          btn.disabled = true;
+          try {
+            const songs = await XFAccount.bodianPlaylistSongs(btn.dataset.plid, Number(btn.dataset.source) || 5);
+            if (songs.length) playBodianSongs(songs);
+            else showToast("波点", "该歌单暂无歌曲", "info");
+          } finally { btn.disabled = false; }
+        });
+      });
+    } catch (e) {
+      bodianPlaylistWrap.innerHTML = '<div class="netease-panel-status">加载失败：' + escapeHtml(e.message) + "</div>";
+    }
+  }
+
+  function playBodianSongs(songs) {
+    if (!songs || songs.length === 0) {
+      showToast("波点", "没有可播放的歌曲", "info");
+      return;
+    }
+    const tracks = songs.map((s) => ({
+      id: s.id, name: s.name || "", artist: s.artist || "", album: s.album || "",
+      pic: s.pic || "", picId: "", freeSign: s.freeSign || "",
+    }));
+    const added = player.addOnlineSongs(tracks, "bodian");
+    if (added <= 0) {
+      showToast("波点", "歌曲已在播放队列中", "info");
+      return;
+    }
+    const startIdx = player.getPlaylist().length - added;
+    player.playOnlineTrack(startIdx);
+  }
+
   // 我的酷狗歌单（kugouPlaylists 返回的歌单已内嵌歌曲，点击即播）
   async function loadKugouMyPlaylists() {
     if (!kugouLoggedIn) {
@@ -2024,6 +2153,7 @@
       loadNeteaseMyPlaylists();
       loadQqmusicMyPlaylists();
       loadKugouMyPlaylists();
+      loadBodianMyPlaylists();
     } else if (sub === "daily") {
       switchDailyPlatform();
     } else if (sub === "record") {
@@ -2340,4 +2470,11 @@
   }
 
   init();
+
+  // v3.13.0：搜索框下拉（波点热搜词 / 搜索联想）
+  if (window.XFSearchSuggest) {
+    XFSearchSuggest.attach(searchInput, {
+      getServer: () => { const s = document.getElementById("search-source"); return s ? s.value : "netease"; },
+    });
+  }
 })();

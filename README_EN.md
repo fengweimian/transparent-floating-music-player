@@ -18,6 +18,7 @@ A **fully transparent, borderless desktop floating music player** built with Ele
 
 ### 🎵 Playback Core
 - **Multi-source search**: NetEase Cloud / QQ Music / Kugou / Bodian / 歌曲宝 (Gequbao)
+- **Search suggestions + hot topics**: when the Bodian source is selected, the search box shows live suggestions (↑↓ to pick, Enter to apply, Esc to dismiss); an empty input shows Bodian hot topics (v3.13.0)
 - **Playlist import**: NetEase & QQ Music links (incl. QQ short-link auto-expansion)
 - **Custom playlists**: create / delete / add / remove / rename songs
 - **Play queue**: sequential / shuffle / single-loop, removable & "play next" (insert ahead) items
@@ -58,6 +59,13 @@ A **fully transparent, borderless desktop floating music player** built with Ele
 - **Kugou playback**: free songs play fully; paid/VIP songs get only a 60s preview anonymously (official limit)
 - Login state also shown in **Settings page** (view status / logout)
 
+### 🎵 Bodian Music Login (optional)
+- Login entry at top-right / account card in Settings (**in-app embedded QR**, via Bodian official APIs)
+- **My playlists**: favorite "Liked Songs" + created + collected playlists (classic & new templates), click to play
+- **Full VIP playback**: paid/VIP tracks resolve to full audio once logged in (30s preview otherwise)
+- **Default streaming quality ogg 192k** (same as the official PC client, smaller than 320k mp3)
+- Login state also shown in **Settings page** (view status / logout)
+
 ### 🎬 Lyrics MV Stage (Template 5)
 - **An MV made from lyrics**: no official MV needed — **every song gets a stage**, because the lyrics themselves are the visuals
 - **Fullscreen immersive lyrics**: an oversized centered current line with per-character lighting; neighbouring lines fade and blur in depth as the song moves on
@@ -82,6 +90,9 @@ A **fully transparent, borderless desktop floating music player** built with Ele
 - System tray (background dwell, **double-click tray icon shows main window**)
 - Volume & playback state persistence (restored after restart); **auto-resume when switching templates** (keeps playing seamlessly, progress preserved)
 - Launch on startup (optional)
+- **Automatic logout on session expiry** (v3.12.0): all four platforms (NetEase / QQ / Kugou / Bodian) are periodically re-validated; on expiry local credentials are cleared and you are prompted to sign in again — no manual logout needed
+- **Global media keys**: keyboard play/pause, previous, next (or Bluetooth headset buttons) control playback
+- **Diagnostic log**: Settings → System → Open log folder; `userData/logs/main.log` rotates automatically
 - **Settings panel with section navigation** (Appearance / Lyrics / Desktop Lyrics / Slideshow / Quote / General / About — click to scroll + auto-highlight)
 
 ---
@@ -90,7 +101,7 @@ A **fully transparent, borderless desktop floating music player** built with Ele
 
 Download the latest installer from [Releases](https://github.com/fengweimian/transparent-floating-music-player/releases):
 
-- [TransparentMusicPlayer-Setup-3.11.1.exe](https://github.com/fengweimian/transparent-floating-music-player/releases/download/v3.11.1/TransparentMusicPlayer-Setup-3.11.1.exe) — NSIS installer (recommended)
+- [TransparentMusicPlayer-Setup-3.13.0.exe](https://github.com/fengweimian/transparent-floating-music-player/releases/download/v3.13.0/TransparentMusicPlayer-Setup-3.13.0.exe) — NSIS installer (recommended)
 
 > **Windows x64 only.** Custom install directory supported.
 

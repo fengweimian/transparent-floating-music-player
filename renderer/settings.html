@@ -10,52 +10,10 @@
 <div class="settings-window">
   <h1 class="title">设置</h1>
 
-  <div class="section">
-    <h2 class="section-title">网易云登录 <span class="info-inline" id="login-account-tip">（可选：登录后支持逐字歌词）</span></h2>
-
-    <!-- 未登录 -->
-    <div class="form-group" id="login-not">
-      <div class="info">不登录也可正常使用全部功能。登录后播放网易云歌曲可获得逐字歌词（KTV 扫光）。</div>
-      <button class="save-btn login-btn" id="btn-login" style="margin-top:8px;">打开网易云音乐网页登录</button>
-      <div id="login-qr-area" style="display:none; text-align:center; margin-top:10px;">
-        <img id="login-qr-img" width="220" height="220" style="border-radius:8px; background:#fff; padding:6px;" alt="登录二维码">
-        <div class="info" id="login-qr-status">等待扫码...</div>
-        <button class="browse-btn" id="btn-login-cancel" style="margin-top:6px;">取消</button>
-      </div>
-    </div>
-
-    <!-- 已登录 -->
-    <div class="form-group" id="login-yes" style="display:none;">
-      <div class="login-user-row">
-        <img id="settings-login-avatar" class="settings-login-avatar" alt="" onerror="this.style.display='none'">
-        <div class="login-user-text">
-          <div class="info" id="login-user-info"></div>
-          <div class="login-vip-info" id="login-vip-info"></div>
-        </div>
-      </div>
-      <button class="browse-btn" id="btn-logout" style="margin-top:10px;">退出登录</button>
-    </div>
-  </div>
-
-  <div class="section">
-    <h2 class="section-title">QQ音乐登录 <span class="info-inline">（可选：登录后可用歌单/每日推荐/最近听过）</span></h2>
-
-    <!-- 未登录 -->
-    <div class="form-group" id="qqlogin-not">
-      <div class="info">不登录也可播放 QQ 音乐歌曲（含逐字歌词）。登录后可查看 QQ 音乐歌单、每日推荐、最近听过。</div>
-      <button class="save-btn login-btn" id="btn-qqlogin" style="margin-top:8px;">打开 QQ 音乐网页登录</button>
-    </div>
-
-    <!-- 已登录 -->
-    <div class="form-group" id="qqlogin-yes" style="display:none;">
-      <div class="login-user-row">
-        <img id="settings-qqlogin-avatar" class="settings-login-avatar" alt="" onerror="this.style.display='none'">
-        <div class="login-user-text">
-          <div class="info" id="qqlogin-user-info"></div>
-        </div>
-      </div>
-      <button class="browse-btn" id="btn-qqlogout" style="margin-top:10px;">退出登录</button>
-    </div>
+  <div class="section" id="sec-login">
+    <h2 class="section-title">账号 <span class="info-inline">（可选：登录后解锁歌单 / 每日推荐 / 会员曲目；登录过期会自动退出）</span></h2>
+    <div class="acct-cards" id="account-cards"></div>
+    <div class="acct-notice" id="account-notice" style="display:none;"></div>
   </div>
 
   <div class="section">
@@ -230,6 +188,15 @@
         <input type="checkbox" id="startup-toggle">
         <span>开机自启</span>
       </label>
+    </div>
+
+    <div class="form-group">
+      <label>诊断日志</label>
+      <div class="folder-row">
+        <input type="text" id="log-path" class="folder-input" readonly placeholder="日志目录">
+        <button class="browse-btn" id="btn-open-logs">打开日志文件夹</button>
+      </div>
+      <div class="info">主进程日志 main.log（2MB × 3 自动轮转），播放 / 登录异常时可从这里排查</div>
     </div>
   </div>
 

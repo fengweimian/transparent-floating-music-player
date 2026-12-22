@@ -82,6 +82,23 @@
       </div>
     </div>
     <div class="login-menu-divider"></div>
+    <div class="login-menu-section">
+      <div class="login-menu-section-title">
+        <span class="login-logo-text" style="background:linear-gradient(135deg,#ff9a3c,#ff5e3a)">波</span>
+        <span>波点音乐</span>
+        <span id="login-bodian-state" class="login-menu-state">未登录</span>
+      </div>
+      <div class="login-menu-item login-menu-channel-btn" id="login-bodian-login">登录（扫码，会员曲目 / 我的歌单）</div>
+      <div class="login-menu-item login-menu-channel-info" id="login-bodian-info" style="display:none">
+        <img id="bodianlogin-avatar" alt="" onerror="this.style.display='none'">
+        <span id="bodianlogin-nickname"></span>
+      </div>
+      <div id="login-bodian-actions" style="display:none">
+        <div class="login-menu-item" id="menu-bodianlogin-playlists">我的波点歌单</div>
+        <div class="login-menu-item login-menu-danger" id="menu-bodianlogin-logout">退出登录</div>
+      </div>
+    </div>
+    <div class="login-menu-divider"></div>
     <div class="login-menu-item" id="menu-open-settings">打开设置</div>
   </div>
 </div>
@@ -161,6 +178,7 @@
       <div id="netease-playlist-wrap" class="qqmusic-panel"></div>
       <div id="qqmusic-playlist-wrap" class="qqmusic-panel"></div>
       <div id="kugou-playlist-wrap" class="qqmusic-panel"></div>
+      <div id="bodian-playlist-wrap" class="qqmusic-panel"></div>
     </div>
     <div id="netease-subtab-daily" class="netease-subtab-content">
       <div class="netease-panel-header">
@@ -326,51 +344,9 @@
       </nav>
       <div class="settings-window">
   <div class="section" id="sec-login">
-    <h2 class="section-title">网易云登录 <span class="info-inline" id="login-account-tip">（可选：登录后支持逐字歌词）</span></h2>
-
-    <!-- 未登录 -->
-    <div class="form-group" id="login-not">
-      <div class="info">不登录也可正常使用全部功能。登录后播放网易云歌曲可获得逐字歌词（KTV 扫光）。</div>
-      <button class="save-btn login-btn" id="btn-login" style="margin-top:8px;">打开网易云音乐网页登录</button>
-      <div id="login-qr-area" style="display:none; text-align:center; margin-top:10px;">
-        <img id="login-qr-img" width="220" height="220" style="border-radius:8px; background:#fff; padding:6px;" alt="登录二维码">
-        <div class="info" id="login-qr-status">等待扫码...</div>
-        <button class="browse-btn" id="btn-login-cancel" style="margin-top:6px;">取消</button>
-      </div>
-    </div>
-
-    <!-- 已登录 -->
-    <div class="form-group" id="login-yes" style="display:none;">
-      <div class="login-user-row">
-        <img id="settings-login-avatar" class="settings-login-avatar" alt="" onerror="this.style.display='none'">
-        <div class="login-user-text">
-          <div class="info" id="login-user-info"></div>
-          <div class="login-vip-info" id="login-vip-info"></div>
-        </div>
-      </div>
-      <button class="browse-btn" id="btn-logout" style="margin-top:10px;">退出登录</button>
-    </div>
-  </div>
-
-  <div class="section">
-    <h2 class="section-title">QQ音乐登录 <span class="info-inline">（可选：登录后可用歌单/每日推荐/最近听过）</span></h2>
-
-    <!-- 未登录 -->
-    <div class="form-group" id="qqlogin-not">
-      <div class="info">不登录也可播放 QQ 音乐歌曲（含逐字歌词）。登录后可查看 QQ 音乐歌单、每日推荐、最近听过。</div>
-      <button class="save-btn login-btn" id="btn-qqlogin" style="margin-top:8px;">打开 QQ 音乐网页登录</button>
-    </div>
-
-    <!-- 已登录 -->
-    <div class="form-group" id="qqlogin-yes" style="display:none;">
-      <div class="login-user-row">
-        <img id="settings-qqlogin-avatar" class="settings-login-avatar" alt="" onerror="this.style.display='none'">
-        <div class="login-user-text">
-          <div class="info" id="qqlogin-user-info"></div>
-        </div>
-      </div>
-      <button class="browse-btn" id="btn-qqlogout" style="margin-top:10px;">退出登录</button>
-    </div>
+    <h2 class="section-title">账号 <span class="info-inline">（可选：登录后解锁歌单 / 每日推荐 / 会员曲目；登录过期会自动退出）</span></h2>
+    <div class="acct-cards" id="account-cards"></div>
+    <div class="acct-notice" id="account-notice" style="display:none;"></div>
   </div>
 
   <div class="section" id="sec-folder">
@@ -546,6 +522,15 @@
         <span>开机自启</span>
       </label>
     </div>
+
+    <div class="form-group">
+      <label>诊断日志</label>
+      <div class="folder-row">
+        <input type="text" id="log-path" class="folder-input" readonly placeholder="日志目录">
+        <button class="browse-btn" id="btn-open-logs">打开日志文件夹</button>
+      </div>
+      <div class="info">主进程日志 main.log（2MB × 3 自动轮转），播放 / 登录异常时可从这里排查</div>
+    </div>
   </div>
 
   <div class="actions">
@@ -559,6 +544,7 @@
 <script src="shared/store.js"></script>
 <script src="shared/api.js"></script>
 <script src="shared/search.js"></script>
+<script src="shared/search-suggest.js"></script>
 <script src="shared/account.js"></script>
 <script src="shared/lyrics-parse.js"></script>
 <script src="shared/utils.js"></script>

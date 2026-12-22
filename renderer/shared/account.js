@@ -210,8 +210,58 @@
     }));
   }
 
+  // ---------- 波点音乐（v3.12.0，扫码登录后：我的歌单）----------
+  async function bodianStatus() {
+    if (!isElectron || !window.electronAPI.bodian) return { loggedIn: false, electron: false };
+    try {
+      const r = await window.electronAPI.bodian.loginStatus();
+      return {
+        loggedIn: !!(r && r.loggedIn),
+        user: (r && r.loggedIn) ? { nick: r.nickname || "", avatar: r.avatarUrl || "", vipType: r.vipType || 0 } : null,
+        code: (r && r.loggedIn) ? 200 : 301,
+      };
+    } catch (e) { return { loggedIn: false, error: e.message }; }
+  }
+
+  async function bodianPlaylists() {
+    if (!isElectron || !window.electronAPI.bodian) return null;
+    try {
+      const r = await window.electronAPI.bodian.userPlaylists();
+      if (!r || r.code !== 200 || !r.playlists) return [];
+      return r.playlists.map((p) => ({
+        id: p.id,
+        name: p.name || "",
+        trackCount: p.trackCount || 0,
+        cover: p.pic || "",
+        sourceType: p.sourceType || 5,
+        heart: !!p.heart,
+        creator: p.creator || "",
+      }));
+    } catch (e) { return []; }
+  }
+
+  async function bodianPlaylistSongs(id, source) {
+    if (!isElectron || !window.electronAPI.bodian) return [];
+    try {
+      const r = await window.electronAPI.bodian.playlistSongs(id, source || 5);
+      if (!r || r.code !== 200 || !Array.isArray(r.songs)) return [];
+      return r.songs.map((s) => ({
+        id: String(s.id || ""),
+        server: "bodian",
+        name: s.name || "",
+        artist: s.artist || "",
+        album: s.album || "",
+        pic: s.pic || "",
+        freeSign: s.freeSign || "",
+      }));
+    } catch (e) { return []; }
+  }
+
   window.XFAccount = {
     isElectron,
+    bodianStatus,
+    bodianPlaylists,
+    bodianPlaylistSongs,
     neteaseStatus,
     qqStatus,
     kugouStatus,

@@ -39,7 +39,7 @@ class Lyrics {
     let yrc = "";
 
     if (track.type === "online") {
-      const result = await XFApi.lyric(track.id, track.server);
+      const result = await XFApi.lyric(track.id, track.server, track.name, track.artist);
       if (seq !== this._loadSeq) return; // 已被更新的切歌请求取代
       if (result && result.lyric) {
         raw = result.lyric;

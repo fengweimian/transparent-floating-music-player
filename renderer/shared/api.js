@@ -35,6 +35,8 @@
       album: s.album || "",
       url: s.url || "",
       lrcUrl: s.lrc || "",
+      // v3.12.0：逐曲 freeSign 随歌曲对象贯穿到播放/下载（波点）
+      freeSign: s.freeSign || s.fsig || "",
     };
   }
 
@@ -100,12 +102,29 @@
     }
   }
 
+  // ---------- 搜索联想 / 热搜词（v3.12.0，波点）----------
+  async function searchTips(keyword, server = "bodian") {
+    if (!isElectron || !keyword || !keyword.trim()) return [];
+    try {
+      const r = await window.electronAPI.music.searchTips(keyword.trim(), server);
+      return Array.isArray(r) ? r : [];
+    } catch (e) { return []; }
+  }
+  async function hotTopics(server = "bodian") {
+    if (!isElectron) return [];
+    try {
+      const r = await window.electronAPI.music.hotTopics(server);
+      return Array.isArray(r) ? r : [];
+    } catch (e) { return []; }
+  }
+
   // ---------- 歌词（网易云含 yrc 逐字，QQ 含 qrc 逐字）----------
-  async function lyric(id, server) {
+  async function lyric(id, server, name, artist) {
     if (!id) return null;
     if (isElectron) {
       try {
-        const r = await window.electronAPI.music.lyric(id, server);
+        // v3.12.0：把歌名/歌手一起带到主进程（波点 mlyric 官方同款参数，命中率更高）
+        const r = await window.electronAPI.music.lyric(id, server, name || "", artist || "");
         return r || null; // { lyric, tlyric, yrc / qrc }
       } catch (e) { return null; }
     }
@@ -116,12 +135,15 @@
   // ---------- 音频地址（主进程搜索返回的 url 为空，播放前需单独获取）----------
   // ⚠️ v3.6.0：新增 urlInfo —— 返回 { url, message }，把主进程的「失败原因分类」
   //    （VIP 受限 / 需登录 / 网络异常 / 代理故障）透传到 UI，替代千篇一律的"换一首试试"
-  async function urlInfo(id, server, name, artist) {
+  async function urlInfo(id, server, name, artist, freeSign) {
     if (!id) return { url: "", reason: "no_id", message: "该歌曲缺少 ID，无法解析播放地址" };
     if (isElectron) {
       try {
-        const r = await window.electronAPI.music.url(id, server, name || "", artist || "");
-        if (r && r.url) return { url: r.url, via: r.via || "" };
+        const r = await window.electronAPI.music.url(id, server, name || "", artist || "", freeSign || "");
+        if (r && r.url) {
+          // v3.12.0：透传试听片段（{startTime,endTime}）与真实格式（mp3/ogg/flac）
+          return { url: r.url, via: r.via || "", preview: r.preview || null, format: r.format || "", size: r.size || "" };
+        }
         return {
           url: "",
           reason: (r && r.reason) || "unknown",
@@ -134,8 +156,8 @@
     return { url: "", reason: "browser", message: "浏览器模式无法获取播放地址（请使用桌面版）" };
   }
 
-  async function url(id, server, name, artist) {
-    const r = await urlInfo(id, server, name, artist);
+  async function url(id, server, name, artist, freeSign) {
+    const r = await urlInfo(id, server, name, artist, freeSign);
     return r.url || "";
   }
 
@@ -207,9 +229,9 @@
   // ---------- 下载（主进程真实落盘 + 进度事件；浏览器用 a 标签）----------
   // ⚠️ v3.11.0：多传一个 pic（搜索结果里的封面地址）。主进程优先用它下封面，
   //    因为 meting 的 QQ/网易云封面拼接规则实测都已失效（404）。
-  async function download(id, server, name, artist, pic) {
+  async function download(id, server, name, artist, pic, freeSign) {
     if (isElectron) {
-      return await window.electronAPI.music.download(id, server, name, artist, pic || "");
+      return await window.electronAPI.music.download(id, server, name, artist, pic || "", freeSign || "");
     }
     // 浏览器 fallback：直接打开 url（由调用方提供）
     return { success: false, error: "浏览器环境请直接播放（下载需桌面版）" };
@@ -220,6 +242,8 @@
   window.XFApi = {
     isElectron,
     search,
+    searchTips,
+    hotTopics,
     lyric,
     url,
     urlInfo,

@@ -46,11 +46,15 @@ contextBridge.exposeInMainWorld("electronAPI", {
   music: {
     search: (keyword, server) => ipcRenderer.invoke("music:search", keyword, server),
     gqhSearch: (keyword) => ipcRenderer.invoke("music:gqhSearch", keyword),
+    // v3.12.0：波点搜索联想 / 热搜词
+    searchTips: (keyword, server) => ipcRenderer.invoke("music:searchTips", keyword, server || "bodian"),
+    hotTopics: (server) => ipcRenderer.invoke("music:hotTopics", server || "bodian"),
     gqbSearch: (keyword) => ipcRenderer.invoke("music:gqbSearch", keyword),
     songDetail: (id, server) => ipcRenderer.invoke("music:songDetail", id, server),
     // ⚠️ v3.6.0：name/artist 用于主进程跨源按名匹配（QQ/网易云 VIP 歌靠它找可播源）
-    url: (id, server, name, artist) => ipcRenderer.invoke("music:url", id, server, name || "", artist || ""),
-    lyric: (id, server) => ipcRenderer.invoke("music:lyric", id, server),
+    // v3.12.0：freeSign 逐曲贯穿（波点播放权限/取址依赖）；歌词带歌名/歌手提高命中
+    url: (id, server, name, artist, freeSign) => ipcRenderer.invoke("music:url", id, server, name || "", artist || "", freeSign || ""),
+    lyric: (id, server, name, artist) => ipcRenderer.invoke("music:lyric", id, server, name || "", artist || ""),
     pic: (id, server, picId) => ipcRenderer.invoke("music:pic", id, server, picId),
     // v3.10.2：批量补封面（网易云老队列歌曲没有 pic，一次性按 id 换回 picUrl）
     picBatch: (ids, server) => ipcRenderer.invoke("music:picBatch", ids, server),
@@ -60,7 +64,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     // ⚠️ v3.11.0：mv 接口随模板四（MV 台）下线
     playlist: (id, server) => ipcRenderer.invoke("music:playlist", id, server),
     importPlaylist: (url) => ipcRenderer.invoke("music:importPlaylist", url),
-    download: (id, server, name, artist, pic) => ipcRenderer.invoke("music:download", id, server, name, artist, pic || ""),
+    download: (id, server, name, artist, pic, freeSign) => ipcRenderer.invoke("music:download", id, server, name, artist, pic || "", freeSign || ""),
     onDownloadProgress: (callback) => {
       ipcRenderer.on("download:progress", (_event, info) => callback(info));
     },
@@ -161,7 +165,22 @@ contextBridge.exposeInMainWorld("electronAPI", {
       ipcRenderer.on("kugou-login-changed", (_event, data) => callback(data));
     },
   },
+  bodian: {
+    // 波点音乐扫码登录（v3.12.0）：qrKey 拿二维码 → qrCheck 轮询（status 1 等待 / 2 已扫待确认 / 4 已登录）
+    qrKey: () => ipcRenderer.invoke("bodian:qrKey"),
+    qrCheck: (qrCode) => ipcRenderer.invoke("bodian:qrCheck", qrCode),
+    loginStatus: () => ipcRenderer.invoke("bodian:loginStatus"),
+    logout: () => ipcRenderer.invoke("bodian:logout"),
+    userPlaylists: () => ipcRenderer.invoke("bodian:user-playlists"),
+    playlistSongs: (id, source) => ipcRenderer.invoke("bodian:playlist-songs", id, source),
+    onLoginChanged: (callback) => {
+      ipcRenderer.on("bodian-login-changed", (_event, data) => callback(data));
+    },
+  },
   app: {
+    // v3.12.0：诊断日志目录（设置页「打开日志文件夹」）
+    openLogs: () => ipcRenderer.invoke("app:open-logs"),
+    logInfo: () => ipcRenderer.invoke("app:log-info"),
     // 启动自检：检测已保存的网易云/QQ 登录态是否过期（不做登出，只报告）
     startupCheck: () => ipcRenderer.invoke("app:startup-check"),
     // 界面模板切换（classic/new）：保存设置并重载主窗口，进度通过 onTemplateSwitch 回调
