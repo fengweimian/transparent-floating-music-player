@@ -306,10 +306,18 @@
               if (r.url) {
                 song.url = r.url;
                 song.preview = r.preview || null;
-                if (curSong() === song) { startPlay(song); applyRestoreSeek(); }
+                if (curSong() === song) {
+                  // ⚠️ v3.13.1：自动续播不走 playAt → 这里补发 trackchange。
+                  //   原来整条 resume 路径不转发，桌面歌词窗口就绪时只能拿到 trackchange:null。
+                  forwardDl({ type: "trackchange", track: dlTrack(song) });
+                  startPlay(song);
+                  applyRestoreSeek();
+                }
               }
             }).catch(() => {});
           } else if (song.url) {
+            // ⚠️ v3.13.1：续播补发 trackchange（同 online 分支）
+            forwardDl({ type: "trackchange", track: dlTrack(song) });
             startPlay(song);
             // 播放态恢复统一用 applyRestoreSeek seek 到上次进度（restore 不再预设 src/applyT）
             applyRestoreSeek();
@@ -363,6 +371,9 @@
       server: song.server || (song.type === "local" ? "local" : "netease"),
       name: song.name || "",
       artist: song.artist || "",
+      // v3.13.1：本地歌的歌词是音频同目录同名 .lrc，桌面歌词窗口靠这两项找回它
+      folder: song.folder || "",
+      fileName: song.fileName || (song.type === "local" ? song.name || "" : ""),
     };
   }
   function forwardDl(data) {
@@ -3012,19 +3023,22 @@
 
   // 桌面版：桌面歌词（开关 / 就绪推送 / 控制栏按钮）
   if (XFStore.isElectron && window.electronAPI.desktopLyrics) {
-    // 设置开启 → 打开桌面歌词窗口
-    if (settings.desktopLyrics) window.electronAPI.desktopLyrics.toggle(true);
     // 窗口就绪：推送当前播放状态（新窗口收不到已发生的 trackchange）
+    // ⚠️ v3.13.1：不再以 playing 为闸门 —— 自动续播时 urlInfo 往返 0.5~8s，
+    //   就绪事件先到、playing 还是 false → 原来会把桌面歌词清成 trackchange:null，整首空白。
     window.electronAPI.desktopLyrics.onReady(() => {
-      if (curSong() && playing) {
-        forwardDl({ type: "trackchange", track: dlTrack(curSong()) });
-        forwardDl({ type: "playstate", playing: true });
-        forwardDl({ type: "timeupdate", currentTime: audio.currentTime, duration: audio.duration || 0 });
+      const s = curSong();
+      if (s) {
+        forwardDl({ type: "trackchange", track: dlTrack(s) });
+        forwardDl({ type: "playstate", playing: !!playing });
+        forwardDl({ type: "timeupdate", currentTime: audio.currentTime || 0, duration: audio.duration || 0 });
       } else {
         forwardDl({ type: "trackchange", track: null });
         forwardDl({ type: "playstate", playing: false });
       }
     });
+    // 设置开启 → 打开桌面歌词窗口（必须在 onReady 注册之后：窗口已存在时主进程会补发 ready）
+    if (settings.desktopLyrics) window.electronAPI.desktopLyrics.toggle(true);
     // 桌面歌词窗口控制栏 → 主播放器
     window.electronAPI.desktopLyrics.onControl((action) => {
       if (action === "prev") btnPrev.click();

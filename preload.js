@@ -54,7 +54,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
     // ⚠️ v3.6.0：name/artist 用于主进程跨源按名匹配（QQ/网易云 VIP 歌靠它找可播源）
     // v3.12.0：freeSign 逐曲贯穿（波点播放权限/取址依赖）；歌词带歌名/歌手提高命中
     url: (id, server, name, artist, freeSign) => ipcRenderer.invoke("music:url", id, server, name || "", artist || "", freeSign || ""),
-    lyric: (id, server, name, artist) => ipcRenderer.invoke("music:lyric", id, server, name || "", artist || ""),
+    // v3.13.1：filePath 仅本地歌用（桌面歌词窗口靠它读同目录同名 .lrc）
+    lyric: (id, server, name, artist, filePath) => ipcRenderer.invoke("music:lyric", id, server, name || "", artist || "", filePath || ""),
     pic: (id, server, picId) => ipcRenderer.invoke("music:pic", id, server, picId),
     // v3.10.2：批量补封面（网易云老队列歌曲没有 pic，一次性按 id 换回 picUrl）
     picBatch: (ids, server) => ipcRenderer.invoke("music:picBatch", ids, server),

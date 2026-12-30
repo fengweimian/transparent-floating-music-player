@@ -193,31 +193,65 @@ function updatePlayIcon(playing) {
   playBtn.textContent = playing ? "⏸" : "▶";
 }
 
+// 歌词加载：序号保护 + 失败重试一次
+// ⚠️ v3.13.1：原来只请求一次、无序号保护 —— 快速连切 A→B→C 时 A 的响应（成功或失败）
+//   晚到会把 C 刚加载的歌词覆盖/清空；一次超时（波点实测可到 8s）就整首空白，日志里也没痕迹。
+//   主窗口 Lyrics.loadForTrack 早就有序号保护，桌面歌词这侧补齐。
+let lyricSeq = 0;
+
+// 轨道对象归一：经典模板的本地歌没有 server 字段（有 folder + name）
+function normTrack(t) {
+  if (!t) return null;
+  const isLocal = t.type === "local" || t.server === "local";
+  return {
+    ...t,
+    server: t.server || (isLocal ? "local" : "netease"),
+    id: t.id || (isLocal ? t.fileName || t.name || "" : ""),
+  };
+}
+
+async function loadLyricFor(track) {
+  let filePath = "";
+  if (track.server === "local") {
+    const folder = (track.folder || "").replace(/[\\/]+$/, "");
+    const file = track.fileName || track.name || "";
+    filePath = folder && file ? folder + "\\" + file : "";
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await window.electronAPI.music.lyric(track.id, track.server, track.name || "", track.artist || "", filePath);
+      if (r && r.lyric) return r;
+    } catch (e) {
+      if (attempt === 1) console.warn("桌面歌词取歌词失败:", track.name || track.id, (e && e.message) || e);
+    }
+    if (attempt === 0) await new Promise((res) => setTimeout(res, 800));
+  }
+  return null;
+}
+
 // 监听主窗口转发的事件（trackchange / timeupdate）
 window.electronAPI.desktopLyrics.onData(async (data) => {
   if (!data) return;
 
   if (data.type === "trackchange") {
-    currentTrack = data.track;
+    currentTrack = data.track ? normTrack(data.track) : null;
+    const seq = ++lyricSeq;
     if (!currentTrack) {
       clearLyrics();
       return;
     }
-    // 切歌：重新加载歌词（第三个参数 qrc/yrc 带逐字数据）
-    try {
-      const result = await window.electronAPI.music.lyric(currentTrack.id, currentTrack.server);
-      if (result && result.lyric) {
-        parser.parse(result.lyric, result.tlyric || "", result.qrc || result.yrc || "");
-        parser.hasLyrics = parser.lines.length > 0;
-        // ⚠️ v3.8.1 修复：换歌必须重置「已渲染逐字行」缓存。
-        //   currentCharLineIdx 是跨歌的模块级状态，新歌第一行 idx=0 若与旧值相等，
-        //   renderAt 会判定「行没变」而跳过重建 innerHTML → 短暂显示上一首的逐字内容（实测复现）。
-        currentCharLineIdx = -1;
-        renderAt(0);
-      } else {
-        clearLyrics();
-      }
-    } catch (e) {
+    // 切歌：重新加载歌词（第三参数 qrc/yrc 带逐字数据；本地歌走同名 .lrc）
+    const result = await loadLyricFor(currentTrack);
+    if (seq !== lyricSeq) return; // 已被更新的切歌取代：丢弃这次结果，不清空当前歌词
+    if (result && result.lyric) {
+      parser.parse(result.lyric, result.tlyric || "", result.qrc || result.yrc || "");
+      parser.hasLyrics = parser.lines.length > 0;
+      // ⚠️ v3.8.1 修复：换歌必须重置「已渲染逐字行」缓存。
+      //   currentCharLineIdx 是跨歌的模块级状态，新歌第一行 idx=0 若与旧值相等，
+      //   renderAt 会判定「行没变」而跳过重建 innerHTML → 短暂显示上一首的逐字内容（实测复现）。
+      currentCharLineIdx = -1;
+      renderAt(0);
+    } else {
       clearLyrics();
     }
   } else if (data.type === "timeupdate") {

@@ -16,6 +16,7 @@
       ".xfs-drop{position:absolute;z-index:99999;left:0;right:0;top:calc(100% + 6px);background:rgba(22,24,38,.97);color:#e9ecff;" +
       "border:1px solid rgba(255,255,255,.12);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.45);padding:8px;display:none;font-family:inherit;text-align:left}" +
       ".xfs-drop.open{display:block}" +
+      ".xfs-drop.up{top:auto;bottom:calc(100% + 6px)}" +
       ".xfs-title{font-size:12px;color:rgba(233,236,255,.55);padding:4px 8px 6px;display:flex;align-items:center;gap:6px}" +
       ".xfs-title b{color:#ff9a5c;font-weight:600}" +
       ".xfs-list{list-style:none;margin:0;padding:0;max-height:280px;overflow-y:auto}" +
@@ -43,13 +44,20 @@
 
     // 定位宿主：模板的 .online-search / 经典模板的 #search-input-row
     let host = inputEl.parentElement || document.body;
-    while (host && host !== document.body && !host.classList.contains("online-search") && host.id !== "search-input-row") {
+    let hostFound = false;
+    while (host && host !== document.body) {
+      if (host.classList.contains("online-search") || host.id === "search-input-row") { hostFound = true; break; }
       host = host.parentElement;
     }
-    if (!host) host = inputEl.parentElement || document.body;
+    // ⚠️ v3.13.1：模板 3/5 的搜索框在 .panel-footer 里（两个 class/id 都没有），原来一路退到
+    //    document.body → absolute + top:100% 挂在 body 高度之外，body 又 overflow:hidden →
+    //    下拉永远看不见（"同样的热搜，有的模板显示有的不显示"）。现在退回直接父元素，
+    //    若它位于 .panel 内（.panel 是 overflow:hidden）就向上展开。
+    if (!hostFound) host = inputEl.parentElement || document.body;
+    const openUp = !hostFound && !!(host.closest && host.closest(".panel"));
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
     const drop = document.createElement("div");
-    drop.className = "xfs-drop";
+    drop.className = "xfs-drop" + (openUp ? " up" : "");
     host.appendChild(drop);
     // 点下拉时不让输入框失焦
     drop.addEventListener("mousedown", (e) => e.preventDefault());
